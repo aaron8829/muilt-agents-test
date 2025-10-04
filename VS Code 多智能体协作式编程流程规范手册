@@ -1,0 +1,180 @@
+# 📘 VS Code 多智能体协作式编程流程规范手册
+
+**版本 1.0、2025**
+适用场景：本地 VS Code 环境 + Gemini Code Assist / OpenAI Codex / LangGraph / MCP Server
+
+---
+
+## 一、总体目标
+
+建立一个在 VS Code 内可自动执行、可协作、可复用的**多智能体开发环境**，确保：
+
+* 每个任务都有清晰负责人（人或 Agent）。
+* 开发—评审—交付流程可跟踪。
+* 各 Agent 角色间职责分明、输出标准化。
+* 人机协同（AI Agent + 人类开发者）高效无缝。
+
+---
+
+## 二、系统角色职责划分
+
+| 角色                    | 类型                | 职责描述                                | 典型输出                                     | 工具接口                                   |
+| --------------------- | ----------------- | ----------------------------------- | ---------------------------------------- | -------------------------------------- |
+| **Planner（任务规划者）**    | AI Agent / PM     | 接收自然语言目标，分解任务、制定计划、分配角色             | `task_plan.md` / Issue 表 / 子任务列表         | LangGraph Node 1 / Gemini Prompt       |
+| **Architect（架构师）**    | 人类 / AI 混合        | 设计系统结构、定义接口规范、输出技术文档                | `system_design.md` / 架构图 / 接口 YAML       | draw.io / PlantUML / Gemini Doc Assist |
+| **Coder（开发者）**        | AI Agent / 人类     | 根据任务编写代码、调用 MCP 工具、生成 diff / commit | 代码 diff / Pull Request                   | Codex / Gemini Code Assist             |
+| **Reviewer（代码审查员）**   | AI Agent / 人类     | 自动静态检查、单元测试、质量评估                    | 审查报告 / 测试日志                              | Ruff / pytest / CrewAI / LangGraph     |
+| **Toolsmith（工具匠）**    | AI Agent / DevOps | 管理 MCP Server / 工具适配 / 脚本封装         | `.vscode/mcp.json` / shell / API wrapper | MCP Protocol / Node Server             |
+| **Integrator（集成测试员）** | 人类 / CI Agent     | 运行集成测试、验证跨模块一致性                     | CI 日志 / 集成报告                             | GitHub Actions / LangGraph Monitor     |
+| **Documentor（文档专员）**  | AI Agent          | 生成更新文档、总结更改、撰写 README               | `CHANGELOG.md` / `API.md`                | Gemini Doc Assist / AutoGen Writer     |
+
+---
+
+## 三、标准化协作流程（BMAD 循环）
+
+| 阶段               | 英文缩写 | 执行主体                  | 产物                 | 规范要求                       |
+| ---------------- | ---- | --------------------- | ------------------ | -------------------------- |
+| **1. Breakdown** | B    | Planner               | `task_plan.md`     | 把任务拆分为 ≤ 5 步可执行项           |
+| **2. Map**       | M    | Architect + Planner   | `system_design.md` | 每个模块定义输入输出与依赖              |
+| **3. Act**       | A    | Coder + Toolsmith     | 代码 diff / PR / 测试  | 需附 diff 描述与 commit message |
+| **4. Deliver**   | D    | Reviewer + Documentor | 审查报告 / 文档 / 合并     | CI 通过后自动生成 Release Note    |
+
+---
+
+## 四、操作流程（可脚本化）
+
+### Step 1 – 启动新任务
+
+```bash
+make new TASK="实现用户登录接口"
+```
+
+Planner 生成任务计划 `task_plan.md`。
+
+### Step 2 – 架构设计
+
+```bash
+make design PLAN="task_plan.md"
+```
+
+Architect 输出 `system_design.md`，Reviewer 检查规范。
+
+### Step 3 – 编码开发
+
+```bash
+make code MODULE=auth
+```
+
+Coder Agent 调用 Gemini / Codex 生成代码 diff 并提 PR。
+
+### Step 4 – 审查与测试
+
+```bash
+make review
+```
+
+Reviewer Agent 运行 ruff + pytest，生成 `review_report.md`。
+
+### Step 5 – 集成与发布
+
+```bash
+make deliver
+```
+
+通过 CI 后自动生成 `CHANGELOG.md` / `release_note.md`，合并主干。
+
+---
+
+## 五、代码提交规范
+
+1. **命名规则**
+
+   * 分支：`feature/<功能>` / `fix/<问题>` / `refactor/<模块>`
+   * 提交：`[AgentName] <描述>` 如 `[Coder] Implement login endpoint`
+
+2. **提交结构**
+
+   ```
+   feat(auth): add login endpoint
+   - implemented JWT authentication
+   - added unit tests for login
+   - updated API doc
+   ```
+
+3. **审查通过标准**
+
+   * 所有测试通过 ✔
+   * Reviewer 评分 ≥ 90 分
+   * 文档同步更新
+
+---
+
+## 六、文件夹结构建议
+
+```
+.vscode/
+  mcp.json              # 声明可调用工具
+  settings.json
+agent_runtime/
+  agents/               # 各角色脚本
+  tools/                # MCP 适配层
+  memory/               # 状态与缓存
+  graph_app.py          # 主编排
+docs/
+  task_plan.md
+  system_design.md
+  review_report.md
+src/
+  ...
+tests/
+  ...
+Makefile
+.env
+```
+
+---
+
+## 七、安全与协作规范
+
+| 类别         | 规则                                                                         |
+| ---------- | -------------------------------------------------------------------------- |
+| **密钥管理**   | 所有 API key 存 `.env` 中；不上传 Git。                                             |
+| **MCP 权限** | 启用最小化工具集（filesystem/shell/http）。                                           |
+| **数据流审计**  | 每次 Agent 调用 MCP 工具时写入 `/logs/agent_trace.jsonl`。                           |
+| **模型选择策略** | 代码生成 → Gemini 或 GPT-5-Codex；任务规划 → Gemini 2.5-Pro；文档生成 → Gemini 2.0-Flash。 |
+| **人机交互原则** | 人类保留关键合并与安全审查权。                                                            |
+
+---
+
+## 八、角色交接规范
+
+每个任务完成后生成 `handoff.md`：
+
+```
+Task: Implement login endpoint
+From: Coder
+To: Reviewer
+Files changed: src/auth.py, tests/test_auth.py
+Notes: All unit tests passed, needs integration test
+```
+
+---
+
+## 九、持续改进机制
+
+1. 每周由 Planner 生成 `retrospective.md` → 总结成功与痛点。
+2. LangGraph 日志 → 自动分析 Agent 瓶颈。
+3. 定期更新 `.vscode/mcp.json` 与 `Makefile` 以扩展新工具。
+
+---
+
+## 十、落地建议
+
+1. 创建 `project-template` 仓库并纳入此手册。
+2. 任何新项目直接 fork 模板 → 一键初始化 (`make init`)。
+3. 在 Gemini Chat 中设置快捷命令：
+
+   * `/plan <目标>` → 触发 Planner
+   * `/code <模块>` → 触发 Coder
+   * `/review` → 触发 Reviewer
+4. 周期性运行 `make audit` →
